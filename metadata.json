@@ -1,0 +1,6 @@
+{
+  "name": "Amor no Coração",
+  "description": "Aplicativo da ONG Projeto Amor no Coração para solicitações de cadeiras de rodas, cadeiras higiênicas, muletas, andadores, camas hospitalares, próteses de perna sob medida, fraldas geriátricas e medicações.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

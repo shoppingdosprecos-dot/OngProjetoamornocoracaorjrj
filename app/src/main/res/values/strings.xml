@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Amor no Coração</string>
+    <string name="ngo_full_name">ONG Projeto Amor no Coração</string>
+    <string name="ngo_tagline">Cuidado, mobilidade e dignidade para quem mais precisa.</string>
+    <string name="nav_home">Solicitar</string>
+    <string name="nav_requests">Meus Pedidos</string>
+    <string name="nav_about">A ONG</string>
+    <string name="accessibility_large_text_toggle">Alternar tamanho do texto para leitura ampliada</string>
+    <string name="cd_back">Voltar para a tela anterior</string>
+    <string name="cd_hero_banner">Ilustração de mãos acolhendo um coração representando o Projeto Amor no Coração</string>
+    <string name="cd_mission_image">Ilustração de solidariedade e apoio comunitário</string>
+    <string name="cd_empty_requests">Ilustração de caixa de cuidados aguardando solicitações</string>
+    <string name="cd_document_preview">Pré-visualização da foto do documento anexado</string>
+</resources>
