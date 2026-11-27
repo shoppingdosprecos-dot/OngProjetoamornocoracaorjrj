@@ -1,0 +1,129 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAidType(aidType) {
+      return aidType in [
+        'CADEIRA_RODAS',
+        'CADEIRA_HIGIENICA',
+        'MULETAS',
+        'ANDADORES',
+        'CAMA_HOSPITALAR',
+        'PROTESE_PERNA',
+        'FRALDAS_GERIATRICAS',
+        'MEDICACOES'
+      ];
+    }
+
+    function isValidStatus(status) {
+      return status in ['RECEBIDO', 'EM_ANALISE', 'APROVADO', 'ENTREGUE'];
+    }
+
+    function isValidAidRequest(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.protocolCode is string && data.protocolCode.size() >= 5 && data.protocolCode.size() <= 30 &&
+             data.aidType is string && isValidAidType(data.aidType) &&
+             data.fullName is string && data.fullName.size() >= 3 && data.fullName.size() <= 120 &&
+             data.status is string && isValidStatus(data.status) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 300)) &&
+             (!('weightKg' in data) || (data.weightKg is string && data.weightKg.size() <= 20)) &&
+             (!('amputationTime' in data) || (data.amputationTime is string && data.amputationTime.size() <= 80)) &&
+             (!('diaperSizeCode' in data) || (data.diaperSizeCode is string && data.diaperSizeCode in ['P', 'M', 'G', 'XG', 'XXG'])) &&
+             (!('attachedPhotoLabel' in data) || (data.attachedPhotoLabel is string && data.attachedPhotoLabel.size() <= 60)) &&
+             (!('documentPhotoBase64' in data) || (data.documentPhotoBase64 is string && data.documentPhotoBase64.size() <= 250000)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get, list: if isOwner(userId) && isValidId(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /aid_requests/{requestId} {
+        allow get: if isOwner(userId) && isValidId(requestId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(requestId) &&
+                         incoming().keys().hasAll(['userId', 'protocolCode', 'aidType', 'fullName', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'userId',
+                           'protocolCode',
+                           'aidType',
+                           'fullName',
+                           'phone',
+                           'address',
+                           'weightKg',
+                           'amputationTime',
+                           'diaperSizeCode',
+                           'attachedPhotoLabel',
+                           'documentPhotoBase64',
+                           'notes',
+                           'status',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         isValidAidRequest(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(requestId) &&
+                         isValidAidRequest(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         existing().status != 'ENTREGUE' &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(requestId);
+      }
+    }
+  }
+}

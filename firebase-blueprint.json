@@ -1,0 +1,126 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Beneficiary or caregiver Google-authenticated profile metadata.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID matching the document path."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name from Google Sign-In."
+        },
+        "email": {
+          "type": "string",
+          "description": "Email address from Google Sign-In."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "AidRequest": {
+      "title": "AidRequest",
+      "description": "Beneficiary aid request submitted to ONG Projeto Amor no Coração.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase UID."
+        },
+        "protocolCode": {
+          "type": "string",
+          "description": "Unique human-readable protocol code (e.g. AMC-2026-1234)."
+        },
+        "aidType": {
+          "type": "string",
+          "enum": [
+            "CADEIRA_RODAS",
+            "CADEIRA_HIGIENICA",
+            "MULETAS",
+            "ANDADORES",
+            "CAMA_HOSPITALAR",
+            "PROTESE_PERNA",
+            "FRALDAS_GERIATRICAS",
+            "MEDICACOES"
+          ],
+          "description": "Requested aid category."
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Beneficiary full name."
+        },
+        "phone": {
+          "type": "string",
+          "description": "Contact phone or WhatsApp."
+        },
+        "address": {
+          "type": "string",
+          "description": "Full delivery address."
+        },
+        "weightKg": {
+          "type": "string",
+          "description": "Beneficiary weight in kg for mobility equipment and beds."
+        },
+        "amputationTime": {
+          "type": "string",
+          "description": "Duration since amputation for custom leg prosthesis."
+        },
+        "diaperSizeCode": {
+          "type": "string",
+          "enum": ["P", "M", "G", "XG", "XXG"],
+          "description": "Geriatric diaper size code."
+        },
+        "attachedPhotoLabel": {
+          "type": "string",
+          "description": "Label describing the attached document photo (RG or prescription)."
+        },
+        "documentPhotoBase64": {
+          "type": "string",
+          "description": "Compressed JPEG base64 thumbnail of RG front or updated prescription."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional additional notes."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["RECEBIDO", "EM_ANALISE", "APROVADO", "ENTREGUE"],
+          "description": "Current processing status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "protocolCode", "aidType", "fullName", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profile document."
+    },
+    "/users/{userId}/aid_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/AidRequest" },
+      "description": "Aid requests owned by the authenticated user."
+    }
+  }
+}

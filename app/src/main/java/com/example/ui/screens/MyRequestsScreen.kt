@@ -137,7 +137,7 @@ fun MyRequestsScreen(
                                     style = MaterialTheme.typography.titleLarge,
                                 )
                                 Text(
-                                    text = "${requests.size} ${if (requests.size == 1) "protocolo salvo" else "protocolos salvos"} neste aparelho",
+                                    text = "${requests.size} ${if (requests.size == 1) "protocolo salvo" else "protocolos salvos"}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

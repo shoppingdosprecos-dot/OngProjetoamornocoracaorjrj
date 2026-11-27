@@ -14,7 +14,6 @@ import com.example.data.repository.AidRequestRepository
 import com.example.domain.model.AidRequest
 import com.example.domain.model.AidType
 import com.example.domain.model.DiaperSize
-import com.example.domain.model.RequestStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -85,7 +84,6 @@ class AidViewModel(
 
     fun startNewForm(aidType: AidType) {
         val current = _formState.value
-        // Clean up any unsaved temp photo if switching forms without submitting
         if (current.submittedRequest == null) {
             viewModelScope.launch {
                 if (current.rgFrontPhotoPath.isNotBlank()) repository.deleteUnusedPhoto(current.rgFrontPhotoPath)

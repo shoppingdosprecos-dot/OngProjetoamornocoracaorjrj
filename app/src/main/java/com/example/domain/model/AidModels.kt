@@ -1,15 +1,12 @@
 package com.example.domain.model
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Accessible
 import androidx.compose.material.icons.rounded.AccessibilityNew
-import androidx.compose.material.icons.rounded.AirlineSeatReclineNormal
+import androidx.compose.material.icons.rounded.Accessible
 import androidx.compose.material.icons.rounded.AssistWalker
 import androidx.compose.material.icons.rounded.Bathtub
-import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Elderly
-import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.Hotel
 import androidx.compose.material.icons.rounded.Medication
 import androidx.compose.ui.graphics.vector.ImageVector

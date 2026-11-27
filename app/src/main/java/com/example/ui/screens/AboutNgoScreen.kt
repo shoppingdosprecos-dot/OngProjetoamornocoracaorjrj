@@ -249,7 +249,7 @@ fun AboutNgoScreen(
                             tint = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            text = "Privacidade e LGPD: seus dados e fotos anexadas ficam armazenados com segurança neste aparelho e só são compartilhados quando você envia seu protocolo.",
+                            text = "Privacidade e LGPD: você não precisa fazer login para usar o aplicativo; seus dados e fotos ficam salvos com segurança no aparelho e só são enviados quando você compartilha o protocolo.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

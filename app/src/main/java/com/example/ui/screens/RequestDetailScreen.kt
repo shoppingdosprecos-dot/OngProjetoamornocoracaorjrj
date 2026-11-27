@@ -166,7 +166,6 @@ fun RequestDetailScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Top Protocol Card
             Card(
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -231,7 +230,6 @@ fun RequestDetailScreen(
                 }
             }
 
-            // Status Timeline
             Card(
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -294,7 +292,6 @@ fun RequestDetailScreen(
                 }
             }
 
-            // Submitted Beneficiary Data
             Card(
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -331,7 +328,6 @@ fun RequestDetailScreen(
                 }
             }
 
-            // Attached Document Photo
             if (request.attachedPhotoPath.isNotBlank()) {
                 Card(
                     shape = RoundedCornerShape(22.dp),
@@ -366,7 +362,6 @@ fun RequestDetailScreen(
                 }
             }
 
-            // Actions
             Button(
                 onClick = { shareProtocolSummary(context, request) },
                 shape = RoundedCornerShape(16.dp),
