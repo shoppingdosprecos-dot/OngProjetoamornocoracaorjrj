@@ -53,4 +53,10 @@ class ExampleRobolectricTest {
     assertTrue(AidType.MEDICACOES.requiresPrescriptionPhoto)
     assertFalse(AidType.MEDICACOES.requiresRgFrontPhoto)
   }
+
+  @Test
+  fun `admin config enforces exact authorized email`() {
+    assertEquals("shoppingdosprecos@gmail.com", com.example.auth.NgoAuthConfig.ADMIN_EMAIL)
+    assertFalse(com.example.auth.NgoAuthConfig.isVerifiedAdmin(null))
+  }
 }

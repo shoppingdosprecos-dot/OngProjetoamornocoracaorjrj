@@ -62,6 +62,7 @@ import com.example.domain.model.AidType
 import com.example.domain.model.UiState
 import com.example.ui.components.AmorBrandTopBar
 import com.example.ui.screens.AboutNgoScreen
+import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MyRequestsScreen
 import com.example.ui.screens.RequestDetailScreen
@@ -327,15 +328,33 @@ fun AppNavigation(
                         }
 
                         composable(AppRoutes.ADMIN_PANEL) {
-                            MyRequestsScreen(
+                            AdminDashboardScreen(
+                                isAdmin = isAdmin,
+                                userEmail = userEmail,
                                 requestsState = adminRequestsState,
                                 onSelectRequest = { request ->
                                     navController.navigate(AppRoutes.requestDetail(request.id))
                                 },
-                                onCreateNewRequest = {
-                                    navigateToTopTab(AppRoutes.HOME)
+                                onChangeStatus = { target, newStatus ->
+                                    viewModel.updateRequestStatus(target.id, newStatus) { ok ->
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                if (ok) "Status atualizado para ${newStatus.label}!"
+                                                else "Não foi possível atualizar o status."
+                                            )
+                                        }
+                                    }
                                 },
-                                isAdminPanel = true,
+                                onDeleteRequest = { target ->
+                                    viewModel.deleteRequest(target.id) { ok ->
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                if (ok) "Solicitação removida."
+                                                else "Erro ao excluir solicitação."
+                                            )
+                                        }
+                                    }
+                                },
                             )
                         }
 
@@ -399,6 +418,16 @@ fun AppNavigation(
                                         scope.launch {
                                             snackbarHostState.showSnackbar(
                                                 if (ok) "Status atualizado na nuvem!"
+                                                else "Não foi possível atualizar o status."
+                                            )
+                                        }
+                                    }
+                                },
+                                onSelectStatus = { target, newStatus ->
+                                    viewModel.updateRequestStatus(target.id, newStatus) { ok ->
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                if (ok) "Status atualizado para ${newStatus.label}!"
                                                 else "Não foi possível atualizar o status."
                                             )
                                         }

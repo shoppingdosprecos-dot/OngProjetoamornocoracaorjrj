@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +42,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +52,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,11 +79,13 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.formatDateTimePtBr
 import com.example.ui.components.shareProtocolSummary
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RequestDetailScreen(
     requestState: UiState<AidRequest?>,
     isAdmin: Boolean,
     onAdvanceStatus: (AidRequest) -> Unit,
+    onSelectStatus: (AidRequest, RequestStatus) -> Unit,
     onDeleteRequest: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -409,19 +416,65 @@ fun RequestDetailScreen(
                         Text("Enviar Resumo à ONG (WhatsApp / E-mail)")
                     }
 
-                    val nextStatus = request.status.nextStatus()
-                    if (isAdmin && nextStatus != null) {
-                        FilledTonalButton(
-                            onClick = { onAdvanceStatus(request) },
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("advance_status_button"),
+                    if (isAdmin) {
+                        Card(
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Icon(Icons.Rounded.Update, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Atualizar Status para: ${nextStatus.label}")
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    text = "Gestão Administrativa (ONG)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                val nextStatus = request.status.nextStatus()
+                                if (nextStatus != null) {
+                                    FilledTonalButton(
+                                        onClick = { onAdvanceStatus(request) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("advance_status_button"),
+                                    ) {
+                                        Icon(Icons.Rounded.Update, contentDescription = null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Avançar para: ${nextStatus.label}")
+                                    }
+                                }
+                                Text(
+                                    text = "Ou definir status diretamente:",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    RequestStatus.entries.forEach { targetStatus ->
+                                        val isCurrent = request.status == targetStatus
+                                        FilterChip(
+                                            selected = isCurrent,
+                                            onClick = {
+                                                if (!isCurrent) {
+                                                    onSelectStatus(request, targetStatus)
+                                                }
+                                            },
+                                            label = { Text(targetStatus.label) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = MaterialTheme.colorScheme.secondary,
+                                                selectedLabelColor = MaterialTheme.colorScheme.onSecondary,
+                                            ),
+                                            modifier = Modifier.minimumInteractiveComponentSize(),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 

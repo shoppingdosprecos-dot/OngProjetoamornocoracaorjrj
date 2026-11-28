@@ -357,8 +357,16 @@ class AidViewModel(
 
     fun advanceRequestStatus(request: AidRequest, onResult: (Boolean) -> Unit = {}) {
         val next = request.status.nextStatus() ?: return
+        updateRequestStatus(request.id, next, onResult)
+    }
+
+    fun updateRequestStatus(
+        requestId: String,
+        newStatus: com.example.domain.model.RequestStatus,
+        onResult: (Boolean) -> Unit = {},
+    ) {
         viewModelScope.launch {
-            val result = repository.updateStatus(request.id, next)
+            val result = repository.updateStatus(requestId, newStatus)
             onResult(result.isSuccess)
         }
     }
