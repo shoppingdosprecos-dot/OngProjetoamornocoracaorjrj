@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MonitorWeight
 import androidx.compose.material.icons.rounded.Notes
@@ -37,6 +38,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -60,352 +62,386 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import coil.compose.AsyncImage
 import com.example.R
 import com.example.domain.model.AidRequest
 import com.example.domain.model.RequestStatus
+import com.example.domain.model.UiState
+import com.example.ui.components.Base64ImagePreview
 import com.example.ui.components.StatusPill
 import com.example.ui.components.formatDateTimePtBr
 import com.example.ui.components.shareProtocolSummary
-import java.io.File
 
 @Composable
 fun RequestDetailScreen(
-    request: AidRequest?,
+    requestState: UiState<AidRequest?>,
+    isAdmin: Boolean,
     onAdvanceStatus: (AidRequest) -> Unit,
-    onDeleteRequest: (Long) -> Unit,
+    onDeleteRequest: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showFullPhoto by remember { mutableStateOf(false) }
 
-    if (request == null) {
-        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = "Solicitação não encontrada.",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        return
-    }
-
-    if (showDeleteConfirm) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Remover solicitação?") },
-            text = {
-                Text("Deseja excluir o protocolo ${request.protocolCode} da lista deste aparelho?")
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteConfirm = false
-                        onDeleteRequest(request.id)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text("Excluir")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text("Cancelar")
-                }
-            },
-        )
-    }
-
-    if (showFullPhoto && request.attachedPhotoPath.isNotBlank()) {
-        Dialog(onDismissRequest = { showFullPhoto = false }) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color.Black,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Box {
-                    AsyncImage(
-                        model = File(request.attachedPhotoPath),
-                        contentDescription = stringResource(R.string.cd_document_preview),
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(420.dp),
-                    )
-                    IconButton(
-                        onClick = { showFullPhoto = false },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.6f)),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Fechar visualização",
-                            tint = Color.White,
-                        )
-                    }
-                }
+    when (requestState) {
+        is UiState.Loading -> {
+            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
             }
+            return
         }
-    }
 
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 640.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
+        is UiState.Error -> {
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column {
-                            Text(
-                                text = "PROTOCOLO",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = request.protocolCode,
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        StatusPill(status = request.status)
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = request.aidType.icon,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = request.aidType.title,
-                                style = MaterialTheme.typography.titleLarge,
-                            )
-                            Text(
-                                text = "Enviado em ${formatDateTimePtBr(request.createdAtMillis)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
+                Text(
+                    text = requestState.message,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                )
             }
+            return
+        }
 
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
+        is UiState.Success -> {
+            val request = requestState.data
+            if (request == null) {
+                Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = "Andamento do Atendimento",
+                        text = "Solicitação não encontrada.",
                         style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    RequestStatus.entries.forEach { step ->
-                        val reached = step.stepIndex <= request.status.stepIndex
-                        Row(
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                }
+                return
+            }
+
+            if (showDeleteConfirm) {
+                AlertDialog(
+                    onDismissRequest = { showDeleteConfirm = false },
+                    title = { Text("Remover solicitação?") },
+                    text = {
+                        Text("Deseja excluir o protocolo ${request.protocolCode} da nuvem?")
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                showDeleteConfirm = false
+                                onDeleteRequest(request.id)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                         ) {
-                            Box(
+                            Text("Excluir")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showDeleteConfirm = false }) {
+                            Text("Cancelar")
+                        }
+                    },
+                )
+            }
+
+            if (showFullPhoto && request.attachedPhotoBase64.isNotBlank()) {
+                Dialog(onDismissRequest = { showFullPhoto = false }) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.Black,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box {
+                            Base64ImagePreview(
+                                base64 = request.attachedPhotoBase64,
+                                contentDescription = stringResource(R.string.cd_document_preview),
+                                contentScale = ContentScale.Fit,
                                 modifier = Modifier
-                                    .size(28.dp)
+                                    .fillMaxWidth()
+                                    .height(420.dp),
+                            )
+                            IconButton(
+                                onClick = { showFullPhoto = false },
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(8.dp)
                                     .clip(CircleShape)
-                                    .background(
-                                        if (reached) MaterialTheme.colorScheme.secondary
-                                        else MaterialTheme.colorScheme.surfaceVariant
-                                    ),
-                                contentAlignment = Alignment.Center,
+                                    .background(Color.Black.copy(alpha = 0.6f)),
                             ) {
-                                if (reached) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CheckCircle,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSecondary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Fechar visualização",
+                                    tint = Color.White,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Box(
+                modifier = modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 640.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Card(
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column {
                                     Text(
-                                        text = "${step.stepIndex + 1}",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        text = "PROTOCOLO",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = request.protocolCode,
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                StatusPill(status = request.status)
+                            }
+
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = request.aidType.icon,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = request.aidType.title,
+                                        style = MaterialTheme.typography.titleLarge,
+                                    )
+                                    Text(
+                                        text = "Enviado em ${formatDateTimePtBr(request.createdAtMillis)}",
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
-                            Column(modifier = Modifier.weight(1f)) {
+                        }
+                    }
+
+                    Card(
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = "Andamento do Atendimento",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            RequestStatus.entries.forEach { step ->
+                                val reached = step.stepIndex <= request.status.stepIndex
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (reached) MaterialTheme.colorScheme.secondary
+                                                else MaterialTheme.colorScheme.surfaceVariant
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (reached) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.CheckCircle,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSecondary,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        } else {
+                                            Text(
+                                                text = "${step.stepIndex + 1}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = step.label,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = if (reached) MaterialTheme.colorScheme.onSurface
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Text(
+                                            text = step.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Card(
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = "Dados Cadastrados",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            DetailInfoRow(Icons.Rounded.Person, "Nome completo", request.fullName)
+                            if (request.userEmail.isNotBlank()) {
+                                DetailInfoRow(Icons.Rounded.Email, "Conta Google vinculada", request.userEmail)
+                            }
+                            if (request.phone.isNotBlank()) {
+                                DetailInfoRow(Icons.Rounded.Phone, "Telefone / WhatsApp", request.phone)
+                            }
+                            if (request.address.isNotBlank()) {
+                                DetailInfoRow(Icons.Rounded.Home, "Endereço", request.address)
+                            }
+                            if (request.weightKg.isNotBlank()) {
+                                DetailInfoRow(Icons.Rounded.MonitorWeight, "Peso informado", "${request.weightKg} kg")
+                            }
+                            if (request.amputationTime.isNotBlank()) {
+                                DetailInfoRow(Icons.Rounded.AccessTime, "Tempo de amputação", request.amputationTime)
+                            }
+                            request.diaperSize?.let { size ->
+                                DetailInfoRow(Icons.Rounded.Straighten, "Tamanho da fralda", "${size.label} (${size.weightHint})")
+                            }
+                            if (request.notes.isNotBlank()) {
+                                DetailInfoRow(Icons.Rounded.Notes, "Observações", request.notes)
+                            }
+                        }
+                    }
+
+                    if (request.attachedPhotoBase64.isNotBlank()) {
+                        Card(
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
                                 Text(
-                                    text = step.label,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = if (reached) MaterialTheme.colorScheme.onSurface
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    text = request.attachedPhotoLabel,
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Base64ImagePreview(
+                                    base64 = request.attachedPhotoBase64,
+                                    contentDescription = stringResource(R.string.cd_document_preview),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(200.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { showFullPhoto = true },
                                 )
                                 Text(
-                                    text = step.description,
+                                    text = "Toque na imagem para ampliar",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
                     }
-                }
-            }
 
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = "Dados Cadastrados",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    DetailInfoRow(Icons.Rounded.Person, "Nome completo", request.fullName)
-                    if (request.phone.isNotBlank()) {
-                        DetailInfoRow(Icons.Rounded.Phone, "Telefone / WhatsApp", request.phone)
-                    }
-                    if (request.address.isNotBlank()) {
-                        DetailInfoRow(Icons.Rounded.Home, "Endereço", request.address)
-                    }
-                    if (request.weightKg.isNotBlank()) {
-                        DetailInfoRow(Icons.Rounded.MonitorWeight, "Peso informado", "${request.weightKg} kg")
-                    }
-                    if (request.amputationTime.isNotBlank()) {
-                        DetailInfoRow(Icons.Rounded.AccessTime, "Tempo de amputação", request.amputationTime)
-                    }
-                    request.diaperSize?.let { size ->
-                        DetailInfoRow(Icons.Rounded.Straighten, "Tamanho da fralda", "${size.label} (${size.weightHint})")
-                    }
-                    if (request.notes.isNotBlank()) {
-                        DetailInfoRow(Icons.Rounded.Notes, "Observações", request.notes)
-                    }
-                }
-            }
-
-            if (request.attachedPhotoPath.isNotBlank()) {
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    Button(
+                        onClick = { shareProtocolSummary(context, request) },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("share_protocol_button"),
                     ) {
-                        Text(
-                            text = request.attachedPhotoLabel,
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        AsyncImage(
-                            model = File(request.attachedPhotoPath),
-                            contentDescription = stringResource(R.string.cd_document_preview),
-                            contentScale = ContentScale.Crop,
+                        Icon(Icons.Rounded.Share, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Enviar Resumo à ONG (WhatsApp / E-mail)")
+                    }
+
+                    val nextStatus = request.status.nextStatus()
+                    if (isAdmin && nextStatus != null) {
+                        FilledTonalButton(
+                            onClick = { onAdvanceStatus(request) },
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(200.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable { showFullPhoto = true },
-                        )
-                        Text(
-                            text = "Toque na imagem para ampliar",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                                .height(48.dp)
+                                .testTag("advance_status_button"),
+                        ) {
+                            Icon(Icons.Rounded.Update, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Atualizar Status para: ${nextStatus.label}")
+                        }
                     }
+
+                    OutlinedButton(
+                        onClick = { showDeleteConfirm = true },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("delete_request_button"),
+                    ) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Excluir Solicitação")
+                    }
+
+                    Spacer(Modifier.height(16.dp))
                 }
             }
-
-            Button(
-                onClick = { shareProtocolSummary(context, request) },
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("share_protocol_button"),
-            ) {
-                Icon(Icons.Rounded.Share, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Enviar Resumo à ONG (WhatsApp / E-mail)")
-            }
-
-            val nextStatus = request.status.nextStatus()
-            if (nextStatus != null) {
-                FilledTonalButton(
-                    onClick = { onAdvanceStatus(request) },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("advance_status_button"),
-                ) {
-                    Icon(Icons.Rounded.Update, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Atualizar Status para: ${nextStatus.label}")
-                }
-            }
-
-            OutlinedButton(
-                onClick = { showDeleteConfirm = true },
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("delete_request_button"),
-            ) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Excluir Solicitação")
-            }
-
-            Spacer(Modifier.height(16.dp))
         }
     }
 }

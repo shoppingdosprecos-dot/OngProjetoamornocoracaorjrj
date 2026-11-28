@@ -2,11 +2,14 @@ package com.example.ui.components
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +26,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.BrokenImage
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Favorite
@@ -47,9 +52,13 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -58,7 +67,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.example.R
 import com.example.domain.model.AidRequest
 import com.example.domain.model.RequestStatus
@@ -66,7 +74,8 @@ import com.example.ui.theme.StatusAnalyzingColor
 import com.example.ui.theme.StatusApprovedColor
 import com.example.ui.theme.StatusDeliveredColor
 import com.example.ui.theme.StatusReceivedColor
-import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -80,6 +89,8 @@ fun AmorBrandTopBar(
     onBackClick: () -> Unit = {},
     largeTextMode: Boolean,
     onToggleLargeText: () -> Unit,
+    showSignOut: Boolean = false,
+    onSignOutClick: () -> Unit = {},
 ) {
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(
@@ -153,7 +164,7 @@ fun AmorBrandTopBar(
                     },
                 ),
                 modifier = Modifier
-                    .padding(end = 8.dp)
+                    .padding(end = if (showSignOut) 4.dp else 8.dp)
                     .minimumInteractiveComponentSize()
                     .semantics { contentDescription = accessibilityCd }
                     .testTag("large_text_toggle"),
@@ -163,15 +174,69 @@ fun AmorBrandTopBar(
                     contentDescription = null,
                 )
             }
+
+            if (showSignOut) {
+                IconButton(
+                    onClick = onSignOutClick,
+                    modifier = Modifier
+                        .padding(end = 6.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("sign_out_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Logout,
+                        contentDescription = "Sair da conta Google",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         },
     )
+}
+
+@Composable
+fun Base64ImagePreview(
+    base64: String,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+) {
+    val imageBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = base64) {
+        value = withContext(Dispatchers.Default) {
+            runCatching {
+                val bytes = Base64.decode(base64, Base64.DEFAULT)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+
+    val bitmap = imageBitmap
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = modifier,
+        )
+    } else {
+        Box(
+            modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.BrokenImage,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Composable
 fun PhotoPickerUploadCard(
     title: String,
     helperText: String,
-    photoPath: String,
+    photoBase64: String,
     isLoading: Boolean,
     errorText: String?,
     onImagePicked: (android.net.Uri) -> Unit,
@@ -189,14 +254,14 @@ fun PhotoPickerUploadCard(
 
     val borderColor = when {
         errorText != null -> MaterialTheme.colorScheme.error
-        photoPath.isNotBlank() -> MaterialTheme.colorScheme.secondary
+        photoBase64.isNotBlank() -> MaterialTheme.colorScheme.secondary
         else -> MaterialTheme.colorScheme.outlineVariant
     }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = if (photoPath.isNotBlank()) {
+        color = if (photoBase64.isNotBlank()) {
             MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f)
         } else {
             MaterialTheme.colorScheme.surface
@@ -216,7 +281,7 @@ fun PhotoPickerUploadCard(
                         .size(40.dp)
                         .clip(CircleShape)
                         .background(
-                            if (photoPath.isNotBlank()) {
+                            if (photoBase64.isNotBlank()) {
                                 MaterialTheme.colorScheme.secondaryContainer
                             } else {
                                 MaterialTheme.colorScheme.primaryContainer
@@ -225,13 +290,13 @@ fun PhotoPickerUploadCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = if (photoPath.isNotBlank()) {
+                        imageVector = if (photoBase64.isNotBlank()) {
                             Icons.Rounded.CheckCircle
                         } else {
                             Icons.Rounded.AddPhotoAlternate
                         },
                         contentDescription = null,
-                        tint = if (photoPath.isNotBlank()) {
+                        tint = if (photoBase64.isNotBlank()) {
                             MaterialTheme.colorScheme.secondary
                         } else {
                             MaterialTheme.colorScheme.primary
@@ -261,9 +326,9 @@ fun PhotoPickerUploadCard(
                 ) {
                     CircularProgressIndicator()
                 }
-            } else if (photoPath.isNotBlank()) {
-                AsyncImage(
-                    model = File(photoPath),
+            } else if (photoBase64.isNotBlank()) {
+                Base64ImagePreview(
+                    base64 = photoBase64,
                     contentDescription = stringResource(R.string.cd_document_preview),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -428,7 +493,7 @@ fun shareProtocolSummary(context: Context, request: AidRequest) {
         if (request.weightKg.isNotBlank()) add("Peso: ${request.weightKg} kg")
         if (request.amputationTime.isNotBlank()) add("Tempo de amputação: ${request.amputationTime}")
         request.diaperSize?.let { add("Tamanho da fralda: ${it.label} (${it.weightHint})") }
-        if (request.attachedPhotoPath.isNotBlank()) add("Documento anexado: ${request.attachedPhotoLabel}")
+        if (request.attachedPhotoBase64.isNotBlank()) add("Documento anexado: ${request.attachedPhotoLabel}")
         if (request.notes.isNotBlank()) add("Observações: ${request.notes}")
         add("Status atual: ${request.status.label}")
         add("Registrado em: ${formatDateTimePtBr(request.createdAtMillis)}")

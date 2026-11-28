@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Beneficiary or caregiver Google-authenticated profile metadata.",
+      "description": "Beneficiary, caregiver, or NGO coordinator Google-authenticated profile metadata.",
       "type": "object",
       "properties": {
         "userId": {
@@ -38,6 +38,10 @@
         "userId": {
           "type": "string",
           "description": "Owner Firebase UID."
+        },
+        "userEmail": {
+          "type": "string",
+          "description": "Authenticated Google account email of the requester."
         },
         "protocolCode": {
           "type": "string",
@@ -118,9 +122,9 @@
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Authenticated user profile document."
     },
-    "/users/{userId}/aid_requests/{requestId}": {
+    "/aid_requests/{requestId}": {
       "schema": { "$ref": "#/entities/AidRequest" },
-      "description": "Aid requests owned by the authenticated user."
+      "description": "Top-level aid requests collection scoped by owner userId and accessible to the verified ONG coordinator admin."
     }
   }
 }

@@ -185,7 +185,7 @@ enum class RequestStatus(
 ) {
     RECEBIDO(
         label = "Recebido",
-        description = "Solicitação registrada no sistema com protocolo gerado.",
+        description = "Solicitação registrada na nuvem com protocolo gerado.",
         stepIndex = 0,
     ),
     EM_ANALISE(
@@ -217,29 +217,37 @@ enum class RequestStatus(
     }
 }
 
+sealed interface UiState<out T> {
+    data object Loading : UiState<Nothing>
+    data class Success<T>(val data: T) : UiState<T>
+    data class Error(val message: String) : UiState<Nothing>
+}
+
 data class AidRequest(
-    val id: Long = 0L,
+    val id: String = "",
+    val userId: String = "",
+    val userEmail: String = "",
     val protocolCode: String,
     val aidType: AidType,
     val fullName: String,
     val phone: String = "",
     val address: String = "",
     val weightKg: String = "",
-    val rgFrontPhotoPath: String = "",
+    val rgFrontPhotoBase64: String = "",
     val amputationTime: String = "",
     val diaperSize: DiaperSize? = null,
-    val prescriptionPhotoPath: String = "",
+    val prescriptionPhotoBase64: String = "",
     val notes: String = "",
     val status: RequestStatus = RequestStatus.RECEBIDO,
     val createdAtMillis: Long = System.currentTimeMillis(),
 ) {
-    val attachedPhotoPath: String
-        get() = rgFrontPhotoPath.ifBlank { prescriptionPhotoPath }
+    val attachedPhotoBase64: String
+        get() = rgFrontPhotoBase64.ifBlank { prescriptionPhotoBase64 }
 
     val attachedPhotoLabel: String
         get() = when {
-            rgFrontPhotoPath.isNotBlank() -> "Foto do RG (frente)"
-            prescriptionPhotoPath.isNotBlank() -> "Foto da receita atualizada"
+            rgFrontPhotoBase64.isNotBlank() -> "Foto do RG (frente)"
+            prescriptionPhotoBase64.isNotBlank() -> "Foto da receita atualizada"
             else -> ""
         }
 }

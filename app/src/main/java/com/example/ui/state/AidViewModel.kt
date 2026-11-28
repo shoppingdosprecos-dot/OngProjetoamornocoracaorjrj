@@ -1,24 +1,32 @@
 package com.example.ui.state
 
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.R
 import com.example.data.local.AccessibilityPreferences
-import com.example.data.local.AppDatabase
 import com.example.data.local.PhotoStorageHelper
 import com.example.data.repository.AidRequestRepository
 import com.example.domain.model.AidRequest
 import com.example.domain.model.AidType
 import com.example.domain.model.DiaperSize
+import com.example.domain.model.UiState
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -41,10 +49,10 @@ data class AidFormUiState(
     val phone: String = "",
     val address: String = "",
     val weightKg: String = "",
-    val rgFrontPhotoPath: String = "",
+    val rgFrontPhotoBase64: String = "",
     val amputationTime: String = "",
     val selectedDiaperSize: DiaperSize? = null,
-    val prescriptionPhotoPath: String = "",
+    val prescriptionPhotoBase64: String = "",
     val notes: String = "",
     val isCopyingPhoto: Boolean = false,
     val isSubmitting: Boolean = false,
@@ -55,19 +63,61 @@ data class AidFormUiState(
 class AidViewModel(
     private val repository: AidRequestRepository,
     private val accessibilityPreferences: AccessibilityPreferences,
+    private val currentUserId: String,
+    val isAdmin: Boolean,
 ) : ViewModel() {
 
-    val requests: StateFlow<List<AidRequest>> = repository.observeAllRequests()
-        .stateIn(
+    init {
+        if (currentUserId.isNotBlank()) {
+            viewModelScope.launch {
+                repository.syncUserProfile()
+            }
+        }
+    }
+
+    val myRequestsState: StateFlow<UiState<List<AidRequest>>> =
+        repository.observeMyRequests(currentUserId)
+            .map<List<AidRequest>, UiState<List<AidRequest>>> { UiState.Success(it) }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val rootError = firestoreError ?: error
+                Log.w(TAG, "Error observing user aid requests", rootError)
+                emit(UiState.Error(rootError.localizedMessage ?: "Não foi possível carregar suas solicitações."))
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = UiState.Loading,
+            )
+
+    val adminRequestsState: StateFlow<UiState<List<AidRequest>>> =
+        if (!isAdmin) {
+            flowOf<UiState<List<AidRequest>>>(UiState.Success(emptyList()))
+        } else {
+            repository.observeAllRequestsForAdmin(currentUserId)
+                .map<List<AidRequest>, UiState<List<AidRequest>>> { UiState.Success(it) }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val rootError = firestoreError ?: error
+                    Log.w(TAG, "Error observing admin aid requests", rootError)
+                    emit(UiState.Error(rootError.localizedMessage ?: "Não foi possível carregar o painel da ONG."))
+                }
+        }.stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000L),
-            initialValue = emptyList(),
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = if (isAdmin) UiState.Loading else UiState.Success(emptyList()),
         )
 
     val largeTextMode: StateFlow<Boolean> = accessibilityPreferences.largeTextMode
         .stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000L),
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
             initialValue = false,
         )
 
@@ -80,23 +130,27 @@ class AidViewModel(
         }
     }
 
-    fun observeRequestById(id: Long): Flow<AidRequest?> = repository.observeRequestById(id)
+    fun observeRequestById(requestId: String): Flow<UiState<AidRequest?>> =
+        repository.observeRequestById(requestId)
+            .map<AidRequest?, UiState<AidRequest?>> { UiState.Success(it) }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val rootError = firestoreError ?: error
+                Log.w(TAG, "Error observing request detail", rootError)
+                emit(UiState.Error(rootError.localizedMessage ?: "Não foi possível carregar os detalhes."))
+            }
 
     fun startNewForm(aidType: AidType) {
-        val current = _formState.value
-        if (current.submittedRequest == null) {
-            viewModelScope.launch {
-                if (current.rgFrontPhotoPath.isNotBlank()) repository.deleteUnusedPhoto(current.rgFrontPhotoPath)
-                if (current.prescriptionPhotoPath.isNotBlank()) repository.deleteUnusedPhoto(current.prescriptionPhotoPath)
-            }
-        }
         _formState.value = AidFormUiState(aidType = aidType)
     }
 
     fun onFullNameChange(value: String) {
         _formState.update {
             it.copy(
-                fullName = value,
+                fullName = value.take(120),
                 errors = it.errors.copy(fullNameError = null, generalError = null),
             )
         }
@@ -105,7 +159,7 @@ class AidViewModel(
     fun onPhoneChange(value: String) {
         _formState.update {
             it.copy(
-                phone = value,
+                phone = value.take(30),
                 errors = it.errors.copy(phoneError = null, generalError = null),
             )
         }
@@ -114,14 +168,14 @@ class AidViewModel(
     fun onAddressChange(value: String) {
         _formState.update {
             it.copy(
-                address = value,
+                address = value.take(300),
                 errors = it.errors.copy(addressError = null, generalError = null),
             )
         }
     }
 
     fun onWeightChange(value: String) {
-        val sanitized = value.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }
+        val sanitized = value.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }.take(20)
         _formState.update {
             it.copy(
                 weightKg = sanitized,
@@ -133,7 +187,7 @@ class AidViewModel(
     fun onAmputationTimeChange(value: String) {
         _formState.update {
             it.copy(
-                amputationTime = value,
+                amputationTime = value.take(80),
                 errors = it.errors.copy(amputationTimeError = null, generalError = null),
             )
         }
@@ -149,29 +203,24 @@ class AidViewModel(
     }
 
     fun onNotesChange(value: String) {
-        _formState.update { it.copy(notes = value) }
+        _formState.update { it.copy(notes = value.take(500)) }
     }
 
     fun onPhotoPicked(uri: Uri, isRgFront: Boolean) {
         viewModelScope.launch {
             _formState.update { it.copy(isCopyingPhoto = true) }
-            val previousPath = if (isRgFront) _formState.value.rgFrontPhotoPath else _formState.value.prescriptionPhotoPath
-            val prefix = if (isRgFront) "rg_frente" else "receita"
-            val result = repository.persistPickedPhoto(uri, prefix)
-            result.onSuccess { newPath ->
-                if (previousPath.isNotBlank()) {
-                    repository.deleteUnusedPhoto(previousPath)
-                }
+            val result = repository.encodePickedPhotoToBase64(uri)
+            result.onSuccess { encoded ->
                 _formState.update { state ->
                     if (isRgFront) {
                         state.copy(
-                            rgFrontPhotoPath = newPath,
+                            rgFrontPhotoBase64 = encoded,
                             isCopyingPhoto = false,
                             errors = state.errors.copy(rgPhotoError = null, generalError = null),
                         )
                     } else {
                         state.copy(
-                            prescriptionPhotoPath = newPath,
+                            prescriptionPhotoBase64 = encoded,
                             isCopyingPhoto = false,
                             errors = state.errors.copy(prescriptionPhotoError = null, generalError = null),
                         )
@@ -191,14 +240,8 @@ class AidViewModel(
     }
 
     fun onPhotoRemoved(isRgFront: Boolean) {
-        viewModelScope.launch {
-            val currentPath = if (isRgFront) _formState.value.rgFrontPhotoPath else _formState.value.prescriptionPhotoPath
-            if (currentPath.isNotBlank()) {
-                repository.deleteUnusedPhoto(currentPath)
-            }
-            _formState.update { state ->
-                if (isRgFront) state.copy(rgFrontPhotoPath = "") else state.copy(prescriptionPhotoPath = "")
-            }
+        _formState.update { state ->
+            if (isRgFront) state.copy(rgFrontPhotoBase64 = "") else state.copy(prescriptionPhotoBase64 = "")
         }
     }
 
@@ -208,7 +251,7 @@ class AidViewModel(
 
         val aidType = state.aidType
         val fullNameError = if (state.fullName.trim().length < 3) {
-            "Informe o nome completo do beneficiário."
+            "Informe o nome completo do beneficiário (mínimo 3 caracteres)."
         } else null
 
         val digitsOnlyPhone = state.phone.filter { it.isDigit() }
@@ -225,7 +268,7 @@ class AidViewModel(
             "Informe o peso aproximado em kg (ex: 68)."
         } else null
 
-        val rgPhotoError = if (aidType.requiresRgFrontPhoto && state.rgFrontPhotoPath.isBlank()) {
+        val rgPhotoError = if (aidType.requiresRgFrontPhoto && state.rgFrontPhotoBase64.isBlank()) {
             "Anexe a foto da frente do RG."
         } else null
 
@@ -237,7 +280,7 @@ class AidViewModel(
             "Selecione o tamanho da fralda geriátrica."
         } else null
 
-        val prescriptionPhotoError = if (aidType.requiresPrescriptionPhoto && state.prescriptionPhotoPath.isBlank()) {
+        val prescriptionPhotoError = if (aidType.requiresPrescriptionPhoto && state.prescriptionPhotoBase64.isBlank()) {
             "Anexe a foto da receita médica atualizada."
         } else null
 
@@ -282,10 +325,10 @@ class AidViewModel(
                 phone = state.phone,
                 address = state.address,
                 weightKg = state.weightKg,
-                rgFrontPhotoPath = state.rgFrontPhotoPath,
+                rgFrontPhotoBase64 = state.rgFrontPhotoBase64,
                 amputationTime = state.amputationTime,
                 diaperSize = state.selectedDiaperSize,
-                prescriptionPhotoPath = state.prescriptionPhotoPath,
+                prescriptionPhotoBase64 = state.prescriptionPhotoBase64,
                 notes = state.notes,
             )
             result.onSuccess { created ->
@@ -300,7 +343,7 @@ class AidViewModel(
                     it.copy(
                         isSubmitting = false,
                         errors = AidFormErrors(
-                            generalError = err.localizedMessage ?: "Erro ao salvar solicitação. Tente novamente.",
+                            generalError = err.localizedMessage ?: "Erro ao enviar solicitação para a nuvem. Tente novamente.",
                         ),
                     )
                 }
@@ -312,28 +355,42 @@ class AidViewModel(
         _formState.value = AidFormUiState()
     }
 
-    fun advanceRequestStatus(request: AidRequest) {
+    fun advanceRequestStatus(request: AidRequest, onResult: (Boolean) -> Unit = {}) {
         val next = request.status.nextStatus() ?: return
         viewModelScope.launch {
-            repository.updateStatus(request.id, next)
+            val result = repository.updateStatus(request.id, next)
+            onResult(result.isSuccess)
         }
     }
 
-    fun deleteRequest(id: Long) {
+    fun deleteRequest(requestId: String, onResult: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
-            repository.deleteRequest(id)
+            val result = repository.deleteRequest(requestId)
+            onResult(result.isSuccess)
         }
     }
 
     companion object {
-        val Factory: ViewModelProvider.Factory = viewModelFactory {
+        private const val TAG = "AidViewModel"
+        private const val STOP_TIMEOUT_MILLIS = 5_000L
+
+        fun provideFactory(
+            currentUserId: String,
+            isAdmin: Boolean,
+        ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
-                val db = AppDatabase.getInstance(app)
+                val databaseId = app.getString(R.string.firestore_database_id)
+                val db = FirebaseFirestore.getInstance(databaseId)
                 val photoHelper = PhotoStorageHelper(app)
-                val repo = AidRequestRepository(db.aidRequestDao(), photoHelper)
+                val repo = AidRequestRepository(db = db, photoStorageHelper = photoHelper)
                 val prefs = AccessibilityPreferences(app)
-                AidViewModel(repo, prefs)
+                AidViewModel(
+                    repository = repo,
+                    accessibilityPreferences = prefs,
+                    currentUserId = currentUserId,
+                    isAdmin = isAdmin,
+                )
             }
         }
     }

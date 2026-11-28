@@ -458,7 +458,7 @@ fun RequestFormScreen(
                 PhotoPickerUploadCard(
                     title = "Foto do RG (frente) *",
                     helperText = "Anexe uma foto nítida da frente do documento de identidade do beneficiário.",
-                    photoPath = formState.rgFrontPhotoPath,
+                    photoBase64 = formState.rgFrontPhotoBase64,
                     isLoading = formState.isCopyingPhoto,
                     errorText = errors.rgPhotoError,
                     onImagePicked = { uri -> onPhotoPicked(uri, true) },
@@ -471,7 +471,7 @@ fun RequestFormScreen(
                 PhotoPickerUploadCard(
                     title = "Foto da receita atualizada *",
                     helperText = "Envie uma foto legível da receita médica atualizada com nome do medicamento e carimbo.",
-                    photoPath = formState.prescriptionPhotoPath,
+                    photoBase64 = formState.prescriptionPhotoBase64,
                     isLoading = formState.isCopyingPhoto,
                     errorText = errors.prescriptionPhotoError,
                     onImagePicked = { uri -> onPhotoPicked(uri, false) },

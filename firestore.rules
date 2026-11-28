@@ -15,6 +15,12 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == 'shoppingdosprecos@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -52,12 +58,13 @@ service cloud.firestore {
       return status in ['RECEBIDO', 'EM_ANALISE', 'APROVADO', 'ENTREGUE'];
     }
 
-    function isValidAidRequest(data, userId) {
-      return data.userId is string && data.userId == userId &&
+    function isValidAidRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.protocolCode is string && data.protocolCode.size() >= 5 && data.protocolCode.size() <= 30 &&
              data.aidType is string && isValidAidType(data.aidType) &&
              data.fullName is string && data.fullName.size() >= 3 && data.fullName.size() <= 120 &&
              data.status is string && isValidStatus(data.status) &&
+             (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 200)) &&
              (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
              (!('address' in data) || (data.address is string && data.address.size() <= 300)) &&
              (!('weightKg' in data) || (data.weightKg is string && data.weightKg.size() <= 20)) &&
@@ -87,43 +94,60 @@ service cloud.firestore {
                        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
 
       allow delete: if isOwner(userId) && isValidId(userId);
+    }
 
-      match /aid_requests/{requestId} {
-        allow get: if isOwner(userId) && isValidId(requestId);
-        allow list: if isOwner(userId);
+    match /aid_requests/{requestId} {
+      allow get: if isSignedIn() &&
+                    isValidId(requestId) &&
+                    (isAdmin() || (resource != null && existing().userId == request.auth.uid));
 
-        allow create: if isOwner(userId) &&
-                         isValidId(requestId) &&
-                         incoming().keys().hasAll(['userId', 'protocolCode', 'aidType', 'fullName', 'status', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly([
-                           'userId',
-                           'protocolCode',
-                           'aidType',
-                           'fullName',
-                           'phone',
-                           'address',
-                           'weightKg',
-                           'amputationTime',
-                           'diaperSizeCode',
-                           'attachedPhotoLabel',
-                           'documentPhotoBase64',
-                           'notes',
-                           'status',
-                           'createdAt',
-                           'updatedAt'
-                         ]) &&
-                         isValidAidRequest(incoming(), userId);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
 
-        allow update: if isOwner(userId) &&
-                         isValidId(requestId) &&
-                         isValidAidRequest(incoming(), userId) &&
-                         incoming().userId == existing().userId &&
-                         incoming().createdAt == existing().createdAt &&
-                         existing().status != 'ENTREGUE' &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().keys().hasAll(['userId', 'protocolCode', 'aidType', 'fullName', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId',
+                         'userEmail',
+                         'protocolCode',
+                         'aidType',
+                         'fullName',
+                         'phone',
+                         'address',
+                         'weightKg',
+                         'amputationTime',
+                         'diaperSizeCode',
+                         'attachedPhotoLabel',
+                         'documentPhotoBase64',
+                         'notes',
+                         'status',
+                         'createdAt',
+                         'updatedAt'
+                       ]) &&
+                       isValidAidRequest(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'RECEBIDO';
 
-        allow delete: if isOwner(userId) && isValidId(requestId);
-      }
+      allow update: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       isValidAidRequest(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         ) ||
+                         (
+                           existing().userId == request.auth.uid &&
+                           existing().status == 'RECEBIDO' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'address', 'notes', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       (isAdmin() || existing().userId == request.auth.uid);
     }
   }
 }

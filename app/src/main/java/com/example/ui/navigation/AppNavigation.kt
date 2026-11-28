@@ -9,14 +9,18 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Assignment
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -29,16 +33,21 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -48,7 +57,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.R
+import com.example.auth.signOut
 import com.example.domain.model.AidType
+import com.example.domain.model.UiState
 import com.example.ui.components.AmorBrandTopBar
 import com.example.ui.screens.AboutNgoScreen
 import com.example.ui.screens.HomeScreen
@@ -61,23 +72,26 @@ import kotlinx.coroutines.launch
 object AppRoutes {
     const val HOME = "home"
     const val MY_REQUESTS = "my_requests"
+    const val ADMIN_PANEL = "admin_panel"
     const val ABOUT_NGO = "about_ngo"
     const val REQUEST_FORM = "request_form/{aidType}"
     const val REQUEST_DETAIL = "request_detail/{requestId}"
 
     fun requestForm(aidType: AidType): String = "request_form/${aidType.name}"
-    fun requestDetail(requestId: Long): String = "request_detail/$requestId"
+    fun requestDetail(requestId: String): String = "request_detail/$requestId"
 }
 
 private enum class TopTab(
     val route: String,
-    val labelRes: Int,
+    val label: String?,
+    val labelRes: Int?,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
     val testTag: String,
 ) {
     HOME(
         route = AppRoutes.HOME,
+        label = null,
         labelRes = R.string.nav_home,
         selectedIcon = Icons.Rounded.Favorite,
         unselectedIcon = Icons.Outlined.FavoriteBorder,
@@ -85,13 +99,23 @@ private enum class TopTab(
     ),
     MY_REQUESTS(
         route = AppRoutes.MY_REQUESTS,
+        label = null,
         labelRes = R.string.nav_requests,
         selectedIcon = Icons.Rounded.Assignment,
         unselectedIcon = Icons.Outlined.Assignment,
         testTag = "nav_tab_requests",
     ),
+    ADMIN_PANEL(
+        route = AppRoutes.ADMIN_PANEL,
+        label = "Painel ONG",
+        labelRes = null,
+        selectedIcon = Icons.Rounded.AdminPanelSettings,
+        unselectedIcon = Icons.Outlined.AdminPanelSettings,
+        testTag = "nav_tab_admin",
+    ),
     ABOUT_NGO(
         route = AppRoutes.ABOUT_NGO,
+        label = null,
         labelRes = R.string.nav_about,
         selectedIcon = Icons.Rounded.Info,
         unselectedIcon = Icons.Outlined.Info,
@@ -102,27 +126,66 @@ private enum class TopTab(
 @Composable
 fun AppNavigation(
     viewModel: AidViewModel,
+    userEmail: String,
+    isAdmin: Boolean,
     largeTextMode: Boolean,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: AppRoutes.HOME
 
-    val requests by viewModel.requests.collectAsStateWithLifecycle()
+    val myRequestsState by viewModel.myRequestsState.collectAsStateWithLifecycle()
+    val adminRequestsState by viewModel.adminRequestsState.collectAsStateWithLifecycle()
     val formState by viewModel.formState.collectAsStateWithLifecycle()
+
+    val myRequestsCount = (myRequestsState as? UiState.Success)?.data?.size ?: 0
+    val adminRequestsCount = (adminRequestsState as? UiState.Success)?.data?.size ?: 0
+
+    val context = LocalContext.current
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    var showSignOutConfirm by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    val isTopLevelRoute = currentRoute in TopTab.entries.map { it.route }
+    val visibleTabs = remember(isAdmin) {
+        if (isAdmin) TopTab.entries else TopTab.entries.filter { it != TopTab.ADMIN_PANEL }
+    }
+    val isTopLevelRoute = currentRoute in visibleTabs.map { it.route }
 
     val (topBarTitle, topBarSubtitle) = when {
-        currentRoute == AppRoutes.HOME -> "Amor no Coração" to "Projeto Social de Apoio"
-        currentRoute == AppRoutes.MY_REQUESTS -> "Meus Pedidos" to "Acompanhe seus protocolos"
+        currentRoute == AppRoutes.HOME -> "Amor no Coração" to (userEmail.ifBlank { "Projeto Social de Apoio" })
+        currentRoute == AppRoutes.MY_REQUESTS -> "Meus Pedidos" to "Sincronizados na nuvem"
+        currentRoute == AppRoutes.ADMIN_PANEL -> "Painel da ONG" to "Todas as solicitações recebidas"
         currentRoute == AppRoutes.ABOUT_NGO -> "Sobre a ONG" to "Projeto Amor no Coração"
         currentRoute.startsWith("request_form") -> "Solicitar Ajuda" to formState.aidType.title
         currentRoute.startsWith("request_detail") -> "Detalhes do Pedido" to "Protocolo e andamento"
         else -> "Amor no Coração" to null
+    }
+
+    if (showSignOutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showSignOutConfirm = false },
+            title = { Text("Sair da conta Google?") },
+            text = {
+                Text("Você poderá entrar novamente a qualquer momento para acessar suas solicitações salvas na nuvem.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSignOutConfirm = false
+                        signOut(credentialManager = credentialManager, scope = scope)
+                    }
+                ) {
+                    Text("Sair")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutConfirm = false }) {
+                    Text("Cancelar")
+                }
+            },
+        )
     }
 
     val navigateToTopTab: (String) -> Unit = { route ->
@@ -159,6 +222,8 @@ fun AppNavigation(
                             )
                         }
                     },
+                    showSignOut = isTopLevelRoute,
+                    onSignOutClick = { showSignOutConfirm = true },
                 )
             },
             bottomBar = {
@@ -168,8 +233,9 @@ fun AppNavigation(
                         containerColor = MaterialTheme.colorScheme.surface,
                         tonalElevation = 3.dp,
                     ) {
-                        TopTab.entries.forEach { tab ->
+                        visibleTabs.forEach { tab ->
                             val selected = currentRoute == tab.route
+                            val tabLabel = tab.labelRes?.let { stringResource(it) } ?: tab.label.orEmpty()
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = { navigateToTopTab(tab.route) },
@@ -177,10 +243,11 @@ fun AppNavigation(
                                     TabIconWithBadge(
                                         tab = tab,
                                         selected = selected,
-                                        requestCount = requests.size,
+                                        myRequestsCount = myRequestsCount,
+                                        adminRequestsCount = adminRequestsCount,
                                     )
                                 },
-                                label = { Text(stringResource(tab.labelRes)) },
+                                label = { Text(tabLabel) },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = MaterialTheme.colorScheme.primary,
                                     selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -202,8 +269,9 @@ fun AppNavigation(
                     NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        TopTab.entries.forEach { tab ->
+                        visibleTabs.forEach { tab ->
                             val selected = currentRoute == tab.route
+                            val tabLabel = tab.labelRes?.let { stringResource(it) } ?: tab.label.orEmpty()
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = { navigateToTopTab(tab.route) },
@@ -211,10 +279,11 @@ fun AppNavigation(
                                     TabIconWithBadge(
                                         tab = tab,
                                         selected = selected,
-                                        requestCount = requests.size,
+                                        myRequestsCount = myRequestsCount,
+                                        adminRequestsCount = adminRequestsCount,
                                     )
                                 },
-                                label = { Text(stringResource(tab.labelRes)) },
+                                label = { Text(tabLabel) },
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = MaterialTheme.colorScheme.primary,
                                     selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -233,7 +302,7 @@ fun AppNavigation(
                     ) {
                         composable(AppRoutes.HOME) {
                             HomeScreen(
-                                requestCount = requests.size,
+                                requestCount = myRequestsCount,
                                 onSelectAidType = { aidType ->
                                     viewModel.startNewForm(aidType)
                                     navController.navigate(AppRoutes.requestForm(aidType))
@@ -246,13 +315,27 @@ fun AppNavigation(
 
                         composable(AppRoutes.MY_REQUESTS) {
                             MyRequestsScreen(
-                                requests = requests,
+                                requestsState = myRequestsState,
                                 onSelectRequest = { request ->
                                     navController.navigate(AppRoutes.requestDetail(request.id))
                                 },
                                 onCreateNewRequest = {
                                     navigateToTopTab(AppRoutes.HOME)
                                 },
+                                isAdminPanel = false,
+                            )
+                        }
+
+                        composable(AppRoutes.ADMIN_PANEL) {
+                            MyRequestsScreen(
+                                requestsState = adminRequestsState,
+                                onSelectRequest = { request ->
+                                    navController.navigate(AppRoutes.requestDetail(request.id))
+                                },
+                                onCreateNewRequest = {
+                                    navigateToTopTab(AppRoutes.HOME)
+                                },
+                                isAdminPanel = true,
                             )
                         }
 
@@ -302,25 +385,36 @@ fun AppNavigation(
 
                         composable(
                             route = AppRoutes.REQUEST_DETAIL,
-                            arguments = listOf(navArgument("requestId") { type = NavType.LongType }),
+                            arguments = listOf(navArgument("requestId") { type = NavType.StringType }),
                         ) { entry ->
-                            val requestId = entry.arguments?.getLong("requestId") ?: 0L
-                            val request by viewModel.observeRequestById(requestId)
-                                .collectAsStateWithLifecycle(initialValue = requests.firstOrNull { it.id == requestId })
+                            val requestId = entry.arguments?.getString("requestId").orEmpty()
+                            val requestState by viewModel.observeRequestById(requestId)
+                                .collectAsStateWithLifecycle(initialValue = UiState.Loading)
 
                             RequestDetailScreen(
-                                request = request,
+                                requestState = requestState,
+                                isAdmin = isAdmin,
                                 onAdvanceStatus = { target ->
-                                    viewModel.advanceRequestStatus(target)
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar("Status atualizado!")
+                                    viewModel.advanceRequestStatus(target) { ok ->
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                if (ok) "Status atualizado na nuvem!"
+                                                else "Não foi possível atualizar o status."
+                                            )
+                                        }
                                     }
                                 },
                                 onDeleteRequest = { id ->
-                                    viewModel.deleteRequest(id)
-                                    navController.popBackStack()
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar("Solicitação removida.")
+                                    viewModel.deleteRequest(id) { ok ->
+                                        if (ok) {
+                                            navController.popBackStack()
+                                        }
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                if (ok) "Solicitação removida."
+                                                else "Erro ao excluir solicitação."
+                                            )
+                                        }
                                     }
                                 },
                             )
@@ -336,17 +430,23 @@ fun AppNavigation(
 private fun TabIconWithBadge(
     tab: TopTab,
     selected: Boolean,
-    requestCount: Int,
+    myRequestsCount: Int,
+    adminRequestsCount: Int,
 ) {
     val icon = if (selected) tab.selectedIcon else tab.unselectedIcon
-    if (tab == TopTab.MY_REQUESTS && requestCount > 0) {
+    val count = when (tab) {
+        TopTab.MY_REQUESTS -> myRequestsCount
+        TopTab.ADMIN_PANEL -> adminRequestsCount
+        else -> 0
+    }
+    if (count > 0) {
         BadgedBox(
             badge = {
                 Badge(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 ) {
-                    Text(requestCount.toString())
+                    Text(count.toString())
                 }
             }
         ) {

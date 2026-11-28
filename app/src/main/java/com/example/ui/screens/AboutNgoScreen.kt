@@ -249,7 +249,7 @@ fun AboutNgoScreen(
                             tint = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            text = "Privacidade e LGPD: você não precisa fazer login para usar o aplicativo; seus dados e fotos ficam salvos com segurança no aparelho e só são enviados quando você compartilha o protocolo.",
+                            text = "Privacidade e LGPD: os dados e fotos enviados são protegidos por autenticação Google e armazenados com segurança na nuvem Firebase para atendimento exclusivo da ONG.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

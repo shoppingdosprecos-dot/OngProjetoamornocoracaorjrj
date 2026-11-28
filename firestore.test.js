@@ -10,6 +10,8 @@ let testEnv;
 const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
 const ALICE_UID = "alice_123";
 const BOB_UID = "bob_456";
+const ADMIN_UID = "ong_admin_001";
+const ADMIN_EMAIL = "shoppingdosprecos@gmail.com";
 
 const [emulatorHost, emulatorPortStr] = (
   process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085"
@@ -43,28 +45,27 @@ beforeEach(async () => {
 test("Unauthenticated user: cannot read or write user profiles or aid_requests", async () => {
   const unauthDb = testEnv.unauthenticatedContext().firestore();
   await assertFails(
-    unauthDb.collection("users").doc(ALICE_UID).collection("aid_requests").get()
+    unauthDb.collection("aid_requests").where("userId", "==", ALICE_UID).get()
   );
+  await assertFails(unauthDb.collection("aid_requests").get());
   await assertFails(
-    unauthDb
-      .collection("users")
-      .doc(ALICE_UID)
-      .collection("aid_requests")
-      .doc("req_1")
-      .set({
-        userId: ALICE_UID,
-        protocolCode: "AMC-2026-1001",
-        aidType: "CADEIRA_RODAS",
-        fullName: "Maria Silva",
-        status: "RECEBIDO",
-        createdAt: new Date(Date.now() - 1000),
-        updatedAt: new Date(Date.now() - 1000),
-      })
+    unauthDb.collection("aid_requests").doc("req_1").set({
+      userId: ALICE_UID,
+      protocolCode: "AMC-2026-1001",
+      aidType: "CADEIRA_RODAS",
+      fullName: "Maria Silva",
+      status: "RECEBIDO",
+      createdAt: new Date(Date.now() - 1000),
+      updatedAt: new Date(Date.now() - 1000),
+    })
   );
 });
 
 test("Authenticated owner: valid user profile create & update succeed", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "maria@example.com",
+    email_verified: true,
+  }).firestore();
   const now = new Date(Date.now() - 1000);
 
   await assertSucceeds(
@@ -85,20 +86,19 @@ test("Authenticated owner: valid user profile create & update succeed", async ()
   );
 });
 
-test("Authenticated owner: valid Kotlin aid_request create, list, status update & delete succeed", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+test("Authenticated beneficiary: create, filtered list, contact update while RECEBIDO, and delete succeed; unfiltered list & status forgery fail", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "maria@example.com",
+    email_verified: true,
+  }).firestore();
   const created = new Date(Date.now() - 5000);
-
-  const reqRef = aliceDb
-    .collection("users")
-    .doc(ALICE_UID)
-    .collection("aid_requests")
-    .doc("req_wheelchair_1");
+  const reqRef = aliceDb.collection("aid_requests").doc("req_wheelchair_1");
 
   // Mirrors AidRequestRepository create payload (no 'id' key, optional blank fields omitted)
   await assertSucceeds(
     reqRef.set({
       userId: ALICE_UID,
+      userEmail: "maria@example.com",
       protocolCode: "AMC-2026-4821",
       aidType: "CADEIRA_RODAS",
       fullName: "João Batista Souza",
@@ -113,151 +113,187 @@ test("Authenticated owner: valid Kotlin aid_request create, list, status update 
     })
   );
 
-  // Mirrors AidRequestRepository observeRequests query
+  // Mirrors AidRequestRepository.observeMyRequests query (scoped to userId)
   await assertSucceeds(
-    aliceDb
-      .collection("users")
-      .doc(ALICE_UID)
-      .collection("aid_requests")
-      .orderBy("createdAt", "desc")
-      .get()
+    aliceDb.collection("aid_requests").where("userId", "==", ALICE_UID).get()
   );
 
-  // Mirrors AidRequestRepository updateStatus partial update
-  await assertSucceeds(
+  // Unfiltered collection query must fail for non-admin users
+  await assertFails(aliceDb.collection("aid_requests").get());
+
+  // Beneficiary cannot self-approve status (state shortcutting)
+  await assertFails(
     reqRef.update({
-      status: "EM_ANALISE",
+      status: "APROVADO",
       updatedAt: new Date(Date.now() - 1000),
     })
   );
 
-  // Advance to terminal state ENTREGUE
+  // Beneficiary can update contact/notes while still RECEBIDO
   await assertSucceeds(
     reqRef.update({
+      phone: "(11) 99999-0000",
+      notes: "Portão azul",
+      updatedAt: new Date(Date.now() - 900),
+    })
+  );
+
+  // Beneficiary can delete their own request
+  await assertSucceeds(reqRef.delete());
+});
+
+test("Verified ONG Admin: can list all requests across beneficiaries and update status", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "bob@example.com",
+    email_verified: true,
+  }).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const created = new Date(Date.now() - 5000);
+
+  await assertSucceeds(
+    aliceDb.collection("aid_requests").doc("alice_req_1").set({
+      userId: ALICE_UID,
+      protocolCode: "AMC-2026-1111",
+      aidType: "CADEIRA_RODAS",
+      fullName: "Alice Beneficiária",
+      phone: "11999991111",
+      address: "Rua A, 10",
+      weightKg: "65",
+      status: "RECEBIDO",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertSucceeds(
+    bobDb.collection("aid_requests").doc("bob_req_1").set({
+      userId: BOB_UID,
+      protocolCode: "AMC-2026-2222",
+      aidType: "FRALDAS_GERIATRICAS",
+      fullName: "Bob Beneficiário",
+      phone: "11999992222",
+      address: "Rua B, 20",
+      diaperSizeCode: "G",
+      status: "RECEBIDO",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Mirrors AidRequestRepository.observeAllRequestsForAdmin query
+  const allSnap = await assertSucceeds(adminDb.collection("aid_requests").get());
+  if (allSnap.size !== 2) {
+    throw new Error(`Expected 2 requests for admin, got ${allSnap.size}`);
+  }
+
+  // Admin advances status through ENTREGUE and can also correct terminal status
+  await assertSucceeds(
+    adminDb.collection("aid_requests").doc("alice_req_1").update({
+      status: "APROVADO",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("aid_requests").doc("alice_req_1").update({
       status: "ENTREGUE",
       updatedAt: new Date(Date.now() - 500),
     })
   );
+});
 
-  // Terminal state lock: cannot update once ENTREGUE
+test("Security bounds & Email Spoofing Test: reject unverified admin email, cross-user access, ghost fields, future timestamps", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "bob@example.com",
+    email_verified: true,
+  }).firestore();
+  const spoofAdminDb = testEnv.authenticatedContext("spoof_uid", {
+    email: ADMIN_EMAIL,
+    email_verified: false,
+  }).firestore();
+  const created = new Date(Date.now() - 5000);
+
+  await assertSucceeds(
+    aliceDb.collection("aid_requests").doc("alice_req").set({
+      userId: ALICE_UID,
+      protocolCode: "AMC-2026-3333",
+      aidType: "MEDICACOES",
+      fullName: "Carlos Eduardo",
+      address: "Av. Brasil, 500",
+      attachedPhotoLabel: "Foto da receita atualizada",
+      documentPhotoBase64: "dGVzdA==",
+      status: "RECEBIDO",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Email spoofing test: matching admin email with email_verified=false MUST be rejected
+  await assertFails(spoofAdminDb.collection("aid_requests").get());
   await assertFails(
-    reqRef.update({
+    spoofAdminDb.collection("aid_requests").doc("alice_req").update({
       status: "APROVADO",
       updatedAt: new Date(Date.now() - 100),
     })
   );
 
-  // Owner can delete their own request
-  await assertSucceeds(reqRef.delete());
-});
-
-test("Security bounds: reject extra 'id' field, invalid aidType, future timestamp, and cross-user access", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const created = new Date(Date.now() - 5000);
-
-  // Reject 'id' field in payload when @DocumentId is used
+  // Cross-user isolation: Bob cannot read, list, update, or delete Alice's request
   await assertFails(
-    aliceDb
-      .collection("users")
-      .doc(ALICE_UID)
-      .collection("aid_requests")
-      .doc("req_bad_id")
-      .set({
-        id: "req_bad_id",
-        userId: ALICE_UID,
-        protocolCode: "AMC-2026-9999",
-        aidType: "MULETAS",
-        fullName: "Ana Paula",
-        status: "RECEBIDO",
-        createdAt: created,
-        updatedAt: created,
-      })
+    bobDb.collection("aid_requests").where("userId", "==", ALICE_UID).get()
   );
-
-  // Reject unknown aidType
+  await assertFails(bobDb.collection("aid_requests").doc("alice_req").get());
   await assertFails(
-    aliceDb
-      .collection("users")
-      .doc(ALICE_UID)
-      .collection("aid_requests")
-      .doc("req_bad_type")
-      .set({
-        userId: ALICE_UID,
-        protocolCode: "AMC-2026-9998",
-        aidType: "INVALID_TYPE",
-        fullName: "Ana Paula",
-        status: "RECEBIDO",
-        createdAt: created,
-        updatedAt: created,
-      })
+    bobDb.collection("aid_requests").doc("alice_req").update({
+      notes: "Hijacked",
+      updatedAt: new Date(Date.now() - 100),
+    })
   );
+  await assertFails(bobDb.collection("aid_requests").doc("alice_req").delete());
 
-  // Reject tampered future timestamp
+  // Shadow update / ghost field + @DocumentId 'id' rejection + future timestamp rejection
   await assertFails(
-    aliceDb
-      .collection("users")
-      .doc(ALICE_UID)
-      .collection("aid_requests")
-      .doc("req_future_ts")
-      .set({
-        userId: ALICE_UID,
-        protocolCode: "AMC-2026-9997",
-        aidType: "ANDADORES",
-        fullName: "Ana Paula",
-        status: "RECEBIDO",
-        createdAt: new Date(Date.now() + 60000),
-        updatedAt: created,
-      })
-  );
-
-  // Seed Alice's document, verify Bob cannot read, list, update, or delete it
-  await aliceDb
-    .collection("users")
-    .doc(ALICE_UID)
-    .collection("aid_requests")
-    .doc("alice_req")
-    .set({
+    aliceDb.collection("aid_requests").doc("req_ghost").set({
       userId: ALICE_UID,
-      protocolCode: "AMC-2026-1111",
-      aidType: "FRALDAS_GERIATRICAS",
-      fullName: "Carlos Eduardo",
-      phone: "11999998888",
-      address: "Av. Brasil, 500",
-      diaperSizeCode: "G",
+      protocolCode: "AMC-2026-4444",
+      aidType: "MULETAS",
+      fullName: "Ana Paula",
+      status: "RECEBIDO",
+      isVerified: true,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("aid_requests").doc("req_bad_id").set({
+      id: "req_bad_id",
+      userId: ALICE_UID,
+      protocolCode: "AMC-2026-4445",
+      aidType: "MULETAS",
+      fullName: "Ana Paula",
       status: "RECEBIDO",
       createdAt: created,
       updatedAt: created,
-    });
-
-  await assertFails(
-    bobDb.collection("users").doc(ALICE_UID).collection("aid_requests").get()
+    })
   );
   await assertFails(
-    bobDb
-      .collection("users")
-      .doc(ALICE_UID)
-      .collection("aid_requests")
-      .doc("alice_req")
-      .get()
-  );
-  await assertFails(
-    bobDb
-      .collection("users")
-      .doc(ALICE_UID)
-      .collection("aid_requests")
-      .doc("alice_req")
-      .update({
-        status: "APROVADO",
-        updatedAt: new Date(Date.now() - 100),
-      })
-  );
-  await assertFails(
-    bobDb
-      .collection("users")
-      .doc(ALICE_UID)
-      .collection("aid_requests")
-      .doc("alice_req")
-      .delete()
+    aliceDb.collection("aid_requests").doc("req_future_ts").set({
+      userId: ALICE_UID,
+      protocolCode: "AMC-2026-4446",
+      aidType: "ANDADORES",
+      fullName: "Ana Paula",
+      status: "RECEBIDO",
+      createdAt: new Date(Date.now() + 60000),
+      updatedAt: created,
+    })
   );
 });
